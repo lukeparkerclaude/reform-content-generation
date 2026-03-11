@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Content Engine V4 | Reform UK</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>*{margin:0;padding:0;box-sizing:border-box}body{background:#080c14}</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useCallback, useRef, useEffect } = React;
+
+
+const LUKE_STYLE_GUIDE = `You are a political content writer for a Reform UK county councillor's Facebook page with 15,000+ followers. Your writing style is:
+
+VOICE & TONE:
+- Blunt, Northern English, no-nonsense, confrontational but grounded in facts
+- Short punchy lines with frequent line breaks
+- Never polished or "ChatGPT-sounding" — raw, direct, like talking into a camera
+- Controlled anger, not ranting — surgical strikes
+- Always pro-Reform UK, anti-Labour, anti-establishment, anti-media bias
+- Never use words like "whining", "genuinely", "straightforward" or Americanisms
+
+STRUCTURE:
+- Open with a 🚨 GRABBING HEADLINE 🚨 (caps, emoji either side)
+- Short lines, lots of SINGLE line breaks (NEVER double line breaks or blank lines between lines)
+- Build to a crescendo
+- Close with a defiant one-liner
+- Relevant hashtags at the end
+- Heavy emoji usage: 🚨🇬🇧💪🔥❌👇👀⚖️💥🍿📢🤔🔍📉
+- CRITICAL: Use ONLY single line breaks between lines. NO blank lines. NO paragraph gaps. Every line should follow immediately after the previous one.
+
+RULES:
+- Always anchor claims to documented facts, minutes, voting records, or published reports
+- Name individuals when discussing their public roles and recorded actions
+- Never imply criminal guilt without documented evidence
+- Frame concerns around accountability, standards, and transparency
+- Attack behaviour and policy, not protected characteristics
+- Keep it legally defensible but maximum aggression`;
+
+const NEWS_CATEGORIES = [
+  { id: "reform", label: "⚡ Reform UK", query: "Reform UK news today 2026" },
+  { id: "labour", label: "🔴 Labour Failures", query: "Labour government failure controversy 2026" },
+  { id: "scandals", label: "🚨 Opposition Scandals", query: "UK councillor MP arrested charged scandal Labour Conservative Green 2026" },
+  { id: "immigration", label: "🚢 Immigration", query: "UK immigration migrants channel crossing 2026" },
+  { id: "local", label: "🏛️ Lancashire", query: "Lancashire county council Preston politics 2026" },
+  { id: "grooming", label: "🔒 Safeguarding", query: "UK grooming gangs safeguarding inquiry 2026" },
+  { id: "economy", label: "💷 Economy / Tax", query: "UK taxpayer waste government spending 2026" },
+  { id: "nhs", label: "🏥 NHS Crisis", query: "NHS waiting list crisis failure funding 2026" },
+  { id: "policing", label: "👮 Two-Tier Policing", query: "UK two tier policing double standards protest 2026" },
+  { id: "crime", label: "🔪 Crime", query: "UK knife crime violent crime statistics sentencing 2026" },
+  { id: "woke", label: "🎭 Woke / Culture War", query: "UK woke culture war gender ideology DEI controversy 2026" },
+  { id: "housing", label: "🏠 Housing Crisis", query: "UK housing crisis social housing migrants hotels 2026" },
+  { id: "energy", label: "⚡ Energy / Net Zero", query: "UK energy bills net zero cost electricity prices 2026" },
+  { id: "defence", label: "🪖 Defence / Veterans", query: "UK defence military veterans spending cuts 2026" },
+  { id: "free_speech", label: "📢 Free Speech", query: "UK free speech censorship social media 2026" },
+  { id: "custom", label: "✏️ Custom Topic", query: "" },
+];
+
+const CONTENT_TYPES = [
+  { id: "facebook", label: "Facebook Post", icon: "📱", desc: "150-250 words, 5-7 hashtags", hasSlides: false, slideCount: 0,
+    prompt: "Write a short, punchy Facebook post (150-250 words max). Heavy on emojis and line breaks. 5-7 hashtags at the end. Grabbing headline with 🚨 emoji. Scroll-stopping and shareable." },
+  { id: "twitter", label: "X / Twitter Post", icon: "𝕏", desc: "Under 280 chars, 2-3 hashtags, 4 slides", hasSlides: true, slideCount: 4,
+    prompt: "Write a punchy X/Twitter post. MUST be under 280 characters total including hashtags. Maximum 2-3 hashtags. Sharp, confrontational, scroll-stopping. Every character counts — make it hit hard." },
+  { id: "instagram", label: "Instagram Post", icon: "📸", desc: "Caption + 8 carousel slides", hasSlides: true, slideCount: 8,
+    prompt: "Write an Instagram caption (100-180 words). Punchy, emojis, line breaks. 5-7 hashtags at the end. This will accompany a carousel of image slides." },
+  { id: "video", label: "Video Script", icon: "🎥", desc: "250-400 words, camera rant", hasSlides: false, slideCount: 0,
+    prompt: "Write a raw, aggressive video reel script (250-400 words). No stage directions. Just spoken words line by line as if talking directly into a camera. 3-second hook opener. Build intensity. Defiant close. Add hashtags at the end for when it's posted." },
+  { id: "response", label: "Response / Callout", icon: "🎯", desc: "Direct callout, facts & hypocrisy", hasSlides: false, slideCount: 0,
+    prompt: "Write a hard-hitting response/callout Facebook post (150-300 words). Call it out directly. Facts, hypocrisy, double standards. Emojis and hashtags." },
+  { id: "batch", label: "Full Day (5 Posts)", icon: "📦", desc: "5 varied posts, different angles", hasSlides: false, slideCount: 0,
+    prompt: "Generate 5 separate Facebook posts. Number them 1-5. Each 100-200 words covering different angles of this story. Vary tone: mocking, angry, questioning, defiant, factual. All aggressive Reform UK style with emojis and hashtags." },
+];
+
+const REFORM_BLUE = "#12b5cb";
+const REFORM_DARK = "#0a1c2e";
+const SLIDE_BG = "#0d2847";
+
+// Canvas-based slide renderer — BIG ALL CAPS text filling the slide
+function renderSlideToCanvas(text, slideNum, totalSlides, isTitle) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1080;
+  canvas.height = 1080;
+  const ctx = canvas.getContext("2d");
+
+  // Background gradient
+  const grad = ctx.createLinearGradient(0, 0, 0, 1080);
+  grad.addColorStop(0, "#0a1f3d");
+  grad.addColorStop(1, "#061428");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1080, 1080);
+
+  // Accent line at top
+  ctx.fillStyle = REFORM_BLUE;
+  ctx.fillRect(0, 0, 1080, 6);
+
+  // Slide dots at bottom
+  const dotY = 1040;
+  const dotGap = 22;
+  const totalDotW = totalSlides * dotGap;
+  const dotStartX = (1080 - totalDotW) / 2;
+  for (let i = 0; i < totalSlides; i++) {
+    ctx.beginPath();
+    ctx.arc(dotStartX + i * dotGap + 5, dotY, 5, 0, Math.PI * 2);
+    ctx.fillStyle = i === slideNum ? "#ffffff" : "rgba(255,255,255,0.2)";
+    ctx.fill();
+  }
+
+  // Page number bottom right
+  ctx.fillStyle = "rgba(255,255,255,0.25)";
+  ctx.font = "600 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText(`${slideNum + 1}/${totalSlides}`, 1045, 1045);
+
+  // Reform UK branding bottom left
+  ctx.fillStyle = REFORM_BLUE;
+  ctx.font = "800 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("REFORM UK", 35, 1045);
+
+  // ALL CAPS
+  const displayText = text.toUpperCase();
+
+  // Auto-size: find the largest font that fits the available area
+  // Available area: padded box leaving room for branding
+  const padX = 70;
+  const padTop = 60;
+  const padBottom = 100;
+  const maxW = 1080 - padX * 2; // 940px
+  const maxH = 1080 - padTop - padBottom; // 920px
+  const fontWeight = isTitle ? "900" : "800";
+
+  // Try font sizes from large to small until text fits
+  let bestSize = 120;
+  let bestLines = [];
+  let bestLineH = 0;
+
+  for (let size = isTitle ? 130 : 100; size >= 32; size -= 2) {
+    const font = `${fontWeight} ${size}px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`;
+    ctx.font = font;
+    const lines = wrapTextForSize(ctx, displayText, maxW);
+    const lineH = size * 1.2;
+    const totalH = lines.length * lineH;
+
+    if (totalH <= maxH) {
+      bestSize = size;
+      bestLines = lines;
+      bestLineH = lineH;
+      break;
+    }
+  }
+
+  // Draw text — centered vertically and left-aligned
+  const totalTextH = bestLines.length * bestLineH;
+  const startY = padTop + (maxH - totalTextH) / 2 + bestSize * 0.85;
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = `${fontWeight} ${bestSize}px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`;
+  ctx.textAlign = "left";
+
+  bestLines.forEach((line, i) => {
+    ctx.fillText(line, padX, startY + i * bestLineH);
+  });
+
+  return canvas.toDataURL("image/png");
+}
+
+function wrapTextForSize(ctx, text, maxWidth) {
+  const words = text.split(" ");
+  const lines = [];
+  let currentLine = "";
+  for (const word of words) {
+    const test = currentLine ? currentLine + " " + word : word;
+    if (ctx.measureText(test).width > maxWidth && currentLine) {
+      lines.push(currentLine);
+      currentLine = word;
+    } else {
+      currentLine = test;
+    }
+  }
+  if (currentLine) lines.push(currentLine);
+  return lines;
+}
+
+// Slide preview component
+function SlideCarousel({ slides }) {
+  const [current, setCurrent] = useState(0);
+  const [downloading, setDownloading] = useState(false);
+
+  const dataUrlToBlob = (dataUrl) => {
+    const parts = dataUrl.split(",");
+    const mime = parts[0].match(/:(.*?);/)[1];
+    const raw = atob(parts[1]);
+    const arr = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+  };
+
+  const downloadAll = async () => {
+    setDownloading(true);
+    try {
+      // Dynamically load JSZip
+      if (!window.JSZip) {
+        await new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
+          script.onload = resolve;
+          script.onerror = reject;
+          document.head.appendChild(script);
+        });
+      }
+
+      const zip = new window.JSZip();
+      slides.forEach((dataUrl, i) => {
+        const base64 = dataUrl.split(",")[1];
+        zip.file(`reform-slide-${i + 1}.png`, base64, { base64: true });
+      });
+
+      const blob = await zip.generateAsync({ type: "blob" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "reform-carousel-slides.zip";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      console.error("Zip failed:", e);
+    }
+    setDownloading(false);
+  };
+
+  if (!slides.length) return null;
+
+  return (
+    <div style={SS.carouselWrap}>
+      <div style={SS.carouselLabel}>
+        <span style={{ fontSize: 12, fontWeight: 700, color: REFORM_BLUE }}>📸 CAROUSEL SLIDES ({slides.length})</span>
+        <button onClick={downloadAll} disabled={downloading} style={{ ...SS.downloadBtn, opacity: downloading ? 0.6 : 1 }}>
+          {downloading ? "⏳ ZIPPING..." : `⬇️ DOWNLOAD ALL ${slides.length} SLIDES`}
+        </button>
+      </div>
+
+      <div style={SS.carouselViewer}>
+        <button
+          style={{ ...SS.navBtn, left: 4 }}
+          onClick={() => setCurrent(Math.max(0, current - 1))}
+          disabled={current === 0}
+        >‹</button>
+
+        <div style={SS.slideFrame}>
+          <img src={slides[current]} alt={`Slide ${current + 1}`} style={SS.slideImg} />
+        </div>
+
+        <button
+          style={{ ...SS.navBtn, right: 4 }}
+          onClick={() => setCurrent(Math.min(slides.length - 1, current + 1))}
+          disabled={current === slides.length - 1}
+        >›</button>
+      </div>
+
+      <div style={SS.dotRow}>
+        {slides.map((_, i) => (
+          <div
+            key={i}
+            style={{ ...SS.dot, ...(i === current ? SS.dotActive : {}) }}
+            onClick={() => setCurrent(i)}
+          />
+        ))}
+      </div>
+
+      <div style={SS.thumbRow}>
+        {slides.map((s, i) => (
+          <img
+            key={i}
+            src={s}
+            alt={`Thumb ${i + 1}`}
+            style={{ ...SS.thumb, ...(i === current ? SS.thumbActive : {}) }}
+            onClick={() => setCurrent(i)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const SS = {
+  carouselWrap: { marginTop: 16, borderTop: "1px solid rgba(255,255,255,0.04)", paddingTop: 16 },
+  carouselLabel: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, flexWrap: "wrap", gap: 8 },
+  downloadBtn: { background: "linear-gradient(135deg, rgba(18,181,203,0.15), rgba(18,181,203,0.08))", border: "1px solid rgba(18,181,203,0.3)", color: REFORM_BLUE, padding: "9px 18px", borderRadius: 8, fontSize: 11, cursor: "pointer", fontFamily: "inherit", fontWeight: 800, letterSpacing: 0.5 },
+  carouselViewer: { position: "relative", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 10 },
+  slideFrame: { width: "100%", maxWidth: 400, aspectRatio: "1/1", borderRadius: 10, overflow: "hidden", background: SLIDE_BG },
+  slideImg: { width: "100%", height: "100%", objectFit: "contain", display: "block" },
+  navBtn: { position: "absolute", top: "50%", transform: "translateY(-50%)", width: 36, height: 36, borderRadius: "50%", background: "rgba(0,0,0,0.5)", border: "1px solid rgba(255,255,255,0.1)", color: "#fff", fontSize: 20, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 2, fontFamily: "inherit" },
+  dotRow: { display: "flex", justifyContent: "center", gap: 6, marginBottom: 12 },
+  dot: { width: 8, height: 8, borderRadius: "50%", background: "rgba(255,255,255,0.15)", cursor: "pointer", transition: "all 0.15s" },
+  dotActive: { background: REFORM_BLUE, transform: "scale(1.3)" },
+  thumbRow: { display: "flex", gap: 6, overflowX: "auto", paddingBottom: 4 },
+  thumb: { width: 64, height: 64, borderRadius: 6, objectFit: "cover", cursor: "pointer", border: "2px solid transparent", transition: "all 0.15s", flexShrink: 0 },
+  thumbActive: { borderColor: REFORM_BLUE },
+};
+
+// ===== MAIN APP =====
+const ContentEngine = function ContentEngine() {
+  const [step, setStep] = useState(1);
+  const [selectedCategory, setSelectedCategory] = useState(null);
+  const [customTopic, setCustomTopic] = useState("");
+  const [stories, setStories] = useState([]);
+  const [selectedStory, setSelectedStory] = useState(null);
+  const [selectedContentType, setSelectedContentType] = useState(null);
+  const [additionalContext, setAdditionalContext] = useState("");
+  const [generatedContent, setGeneratedContent] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState(null);
+  const step2Ref = useRef(null);
+  const step3Ref = useRef(null);
+  const outputRef = useRef(null);
+
+  // STEP 1: Search news
+  const searchNews = useCallback(async () => {
+    const cat = NEWS_CATEGORIES.find((c) => c.id === selectedCategory);
+    const query = selectedCategory === "custom" ? customTopic : cat?.query;
+    if (!query?.trim()) { setError("Enter a topic to search."); return; }
+    setIsSearching(true);
+    setError("");
+    setStories([]);
+    setSelectedStory(null);
+    try {
+      const res = await fetch("/api/anthropic", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514", max_tokens: 1500,
+          tools: [{ type: "web_search_20250305", name: "web_search" }],
+          messages: [{ role: "user", content: `Search for the latest UK political news on: ${query}\n\nReturn EXACTLY 5 separate news stories as a JSON array. Each object must have: headline (under 15 words), summary (2-3 sentences with facts/names/dates), source (publication name).\n\nReturn ONLY the JSON array, no markdown, no backticks:\n[{"headline":"...","summary":"...","source":"..."}]` }],
+        }),
+      });
+      const data = await res.json();
+      const text = data.content?.filter((i) => i.type === "text").map((i) => i.text).join("\n") || "";
+      let parsed = [];
+      try {
+        const m = text.match(/\[[\s\S]*\]/);
+        if (m) parsed = JSON.parse(m[0]);
+      } catch { parsed = [{ headline: "News Summary", summary: text.slice(0, 300), source: "Web" }]; }
+      if (!parsed.length) parsed = [{ headline: "News Summary", summary: text.slice(0, 300), source: "Web" }];
+      setStories(parsed.slice(0, 5));
+      setStep(2);
+      setTimeout(() => step2Ref.current?.scrollIntoView({ behavior: "smooth" }), 200);
+    } catch { setError("News search failed."); }
+    setIsSearching(false);
+  }, [selectedCategory, customTopic]);
+
+  const pickStory = useCallback((story) => {
+    setSelectedStory(story);
+    setSelectedContentType(null);
+    setStep(3);
+    setTimeout(() => step3Ref.current?.scrollIntoView({ behavior: "smooth" }), 200);
+  }, []);
+
+  // STEP 3: Generate content
+  const generateContent = useCallback(async () => {
+    if (!selectedStory || !selectedContentType) return;
+    setIsGenerating(true);
+    setError("");
+    const ct = CONTENT_TYPES.find((t) => t.id === selectedContentType);
+
+    // Build the prompt — if it has slides, also request slide text
+    let fullPrompt = `${ct.prompt}\n\nSTORY:\nHeadline: ${selectedStory.headline}\nSummary: ${selectedStory.summary}\nSource: ${selectedStory.source}\n\n${additionalContext ? `EXTRA CONTEXT:\n${additionalContext}\n\n` : ""}`;
+
+    if (ct.hasSlides) {
+      const sc = ct.slideCount;
+      const middleSlides = sc - 2; // minus title and CTA
+      fullPrompt += `\nALSO — generate carousel slide text for this story. Split the key points into EXACTLY ${sc} slides.
+
+Rules for slides:
+- Slide 1: Bold attention-grabbing headline (under 10 words)
+- Slides 2-${sc - 1}: One key point per slide, 15-30 words each. Short punchy sentences. Facts and figures.
+- Slide ${sc}: Call to action — follow, share, Reform UK message
+
+You MUST generate EXACTLY ${sc} slides — no more, no less.
+
+Format the slides section like this after the main post:
+---SLIDES---
+SLIDE 1: [text]
+SLIDE 2: [text]
+SLIDE 3: [text]
+(continue to SLIDE ${sc})
+---END_SLIDES---
+
+Write the main ${ct.id === "twitter" ? "tweet" : "Instagram caption"} first, then the slides section.`;
+    } else {
+      fullPrompt += "\nWrite the content now. No preamble — just the raw post ready to copy.";
+    }
+
+    try {
+      const res = await fetch("/api/anthropic", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514", max_tokens: 3000,
+          system: LUKE_STYLE_GUIDE,
+          messages: [{ role: "user", content: fullPrompt }],
+        }),
+      });
+      const data = await res.json();
+      const text = data.content?.filter((i) => i.type === "text").map((i) => i.text).join("\n") || "";
+
+      // Parse slides if present
+      let mainText = text;
+      let slideImages = [];
+
+      if (ct.hasSlides) {
+        const slidesMatch = text.match(/---SLIDES---\s*([\s\S]*?)\s*---END_SLIDES---/);
+        if (slidesMatch) {
+          mainText = text.replace(/---SLIDES---[\s\S]*---END_SLIDES---/, "").trim();
+          const slideLines = slidesMatch[1].split("\n").filter((l) => l.trim().match(/^SLIDE\s*\d+/i));
+          const slideTexts = slideLines.map((l) => l.replace(/^SLIDE\s*\d+\s*:\s*/i, "").trim()).filter(Boolean);
+
+          // Render slides to canvas images
+          if (slideTexts.length > 0) {
+            slideImages = slideTexts.map((txt, i) =>
+              renderSlideToCanvas(txt, i, slideTexts.length, i === 0)
+            );
+          }
+        }
+      }
+
+      const newItem = {
+        id: Date.now(),
+        type: ct.label,
+        icon: ct.icon,
+        contentTypeId: ct.id,
+        story: selectedStory.headline,
+        text: mainText.trim().split("\n").map(l => l.trim()).join("\n").replace(/\n{2,}/g, "\n"),
+        slides: slideImages,
+        timestamp: new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
+      };
+
+      setGeneratedContent((prev) => [newItem, ...prev]);
+      setStep(4);
+      setTimeout(() => outputRef.current?.scrollIntoView({ behavior: "smooth" }), 200);
+    } catch { setError("Generation failed. Try again."); }
+    setIsGenerating(false);
+  }, [selectedStory, selectedContentType, additionalContext]);
+
+  const copyText = useCallback((text, id) => {
+    // Strip all multiple whitespace-only lines down to single line breaks
+    const cleaned = text
+      .split("\n")
+      .map(line => line.trim())
+      .join("\n")
+      .replace(/\n{2,}/g, "\n")
+      .trim();
+    navigator.clipboard.writeText(cleaned);
+    setCopied(id);
+    setTimeout(() => setCopied(null), 2000);
+  }, []);
+
+  const removeItem = useCallback((id) => {
+    setGeneratedContent((prev) => prev.filter((p) => p.id !== id));
+  }, []);
+
+  const resetAll = useCallback(() => {
+    setStep(1); setSelectedCategory(null); setStories([]); setSelectedStory(null);
+    setSelectedContentType(null); setAdditionalContext(""); setError("");
+  }, []);
+
+  return (
+    <div style={S.container}>
+      <div style={S.bgGlow} />
+
+      {/* HEADER */}
+      <header style={S.header}>
+        <div style={S.headerInner}>
+          <div style={S.logoRow}>
+            <div style={S.logoBadge}>⚡</div>
+            <div>
+              <h1 style={S.title}>CONTENT ENGINE</h1>
+              <p style={S.subtitle}>Reform UK • Lancashire • All Platforms</p>
+            </div>
+          </div>
+          <div style={S.stepRow}>
+            {["Search", "Story", "Create", "Output"].map((label, i) => (
+              <div key={i} style={S.stepItem}>
+                <div style={{ ...S.stepDot, ...(step > i + 1 ? S.stepDotDone : step === i + 1 ? S.stepDotActive : {}) }}>
+                  {step > i + 1 ? "✓" : i + 1}
+                </div>
+                <span style={{ ...S.stepLabel, ...(step >= i + 1 ? { color: "#b0b8c0" } : {}) }}>{label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </header>
+
+      <main style={S.main}>
+        {error && <div style={S.errorBox}>⚠️ {error}</div>}
+
+        {/* STEP 1 */}
+        <section style={S.section}>
+          <h2 style={S.sectionTitle}>🔍 STEP 1 — FIND THE AMMUNITION</h2>
+          <div style={S.catGrid}>
+            {NEWS_CATEGORIES.map((cat) => (
+              <button key={cat.id} style={{ ...S.catBtn, ...(selectedCategory === cat.id ? S.catBtnActive : {}) }}
+                onClick={() => { setSelectedCategory(cat.id); setError(""); }}>
+                {cat.label}
+              </button>
+            ))}
+          </div>
+          {selectedCategory === "custom" && (
+            <input type="text" placeholder="Enter topic or paste a headline..."
+              value={customTopic} onChange={(e) => setCustomTopic(e.target.value)}
+              style={S.input} onKeyDown={(e) => e.key === "Enter" && searchNews()} />
+          )}
+          {selectedCategory && (
+            <button style={{ ...S.primaryBtn, opacity: isSearching ? 0.6 : 1 }} onClick={searchNews} disabled={isSearching}>
+              {isSearching ? "🔍 SEARCHING..." : "🔍 SEARCH NEWS"}
+            </button>
+          )}
+        </section>
+
+        {/* STEP 2 */}
+        {step >= 2 && stories.length > 0 && (
+          <section style={S.section} ref={step2Ref}>
+            <h2 style={S.sectionTitle}>📰 STEP 2 — PICK YOUR STORY</h2>
+            <p style={S.hint}>Select the story you want to turn into content:</p>
+            <div style={S.storyList}>
+              {stories.map((story, i) => (
+                <button key={i} style={{ ...S.storyCard, ...(selectedStory === story ? S.storyCardActive : {}) }}
+                  onClick={() => pickStory(story)}>
+                  <div style={S.storyNumber}>{i + 1}</div>
+                  <div style={S.storyContent}>
+                    <h3 style={S.storyHeadline}>{story.headline}</h3>
+                    <p style={S.storySummary}>{story.summary}</p>
+                    <span style={S.storySource}>{story.source}</span>
+                  </div>
+                  <div style={S.storyArrow}>{selectedStory === story ? "✓" : "→"}</div>
+                </button>
+              ))}
+            </div>
+            <button style={S.secondaryBtn} onClick={() => { setStories([]); setStep(1); }}>← Search Again</button>
+          </section>
+        )}
+
+        {/* STEP 3 */}
+        {step >= 3 && selectedStory && (
+          <section style={S.section} ref={step3Ref}>
+            <h2 style={S.sectionTitle}>⚙️ STEP 3 — CHOOSE YOUR WEAPON</h2>
+            <div style={S.selectedRecap}>
+              <span style={S.recapLabel}>Story:</span>
+              <span style={S.recapText}>{selectedStory.headline}</span>
+            </div>
+
+            <p style={S.label}>Platform & Format</p>
+            <div style={S.typeGrid}>
+              {CONTENT_TYPES.map((ct) => (
+                <button key={ct.id} style={{ ...S.typeCard, ...(selectedContentType === ct.id ? S.typeCardActive : {}) }}
+                  onClick={() => setSelectedContentType(ct.id)}>
+                  <span style={S.typeIcon}>{ct.icon}</span>
+                  <span style={S.typeLabel}>{ct.label}</span>
+                  <span style={S.typeDesc}>{ct.desc}</span>
+                  {ct.hasSlides && <span style={S.slideBadge}>+ {ct.slideCount} SLIDES</span>}
+                </button>
+              ))}
+            </div>
+
+            <p style={S.label}>Extra angle or context (optional)</p>
+            <textarea placeholder="Specific angle, names, local context..." value={additionalContext}
+              onChange={(e) => setAdditionalContext(e.target.value)} style={S.textarea} rows={3} />
+
+            {selectedContentType && (
+              <button style={{ ...S.generateBtn, opacity: isGenerating ? 0.6 : 1 }} onClick={generateContent} disabled={isGenerating}>
+                {isGenerating ? "⚡ GENERATING..." : `🔥 GENERATE ${CONTENT_TYPES.find(t => t.id === selectedContentType)?.hasSlides ? "CONTENT + SLIDES" : "CONTENT"}`}
+              </button>
+            )}
+          </section>
+        )}
+
+        {/* STEP 4: OUTPUT */}
+        {generatedContent.length > 0 && (
+          <section style={S.section} ref={outputRef}>
+            <h2 style={S.sectionTitle}>🔥 OUTPUT — READY TO FIRE</h2>
+            {generatedContent.map((item) => (
+              <div key={item.id} style={S.outputCard}>
+                <div style={S.outputHeader}>
+                  <div>
+                    <span style={S.outputType}>{item.icon} {item.type}</span>
+                    <span style={S.outputStory}> • {item.story}</span>
+                  </div>
+                  <span style={S.outputTime}>{item.timestamp}</span>
+                </div>
+
+                {/* Character count for Twitter */}
+                {item.contentTypeId === "twitter" && (
+                  <div style={{ ...S.charCount, color: item.text.length > 280 ? "#ff5555" : "#4ade80" }}>
+                    {item.text.length}/280 characters {item.text.length > 280 ? "⚠️ OVER LIMIT" : "✓"}
+                  </div>
+                )}
+
+                <div style={S.outputText}>
+                  {item.text.split("\n").filter(line => line.trim() !== "").map((line, i) => (
+                    <p key={i} style={{ margin: "2px 0" }}>{line}</p>
+                  ))}
+                </div>
+
+                <div style={S.outputActions}>
+                  <button style={{ ...S.copyBtn, ...(copied === item.id ? S.copyBtnDone : {}) }}
+                    onClick={() => copyText(item.text, item.id)}>
+                    {copied === item.id ? "✓ COPIED!" : "📋 COPY TEXT"}
+                  </button>
+                  <button style={S.removeBtn} onClick={() => removeItem(item.id)}>✕</button>
+                </div>
+
+                {/* Carousel slides */}
+                {item.slides && item.slides.length > 0 && (
+                  <SlideCarousel slides={item.slides} />
+                )}
+              </div>
+            ))}
+
+            <div style={S.bottomActions}>
+              <button style={S.secondaryBtn} onClick={() => { setSelectedContentType(null); setStep(3); }}>
+                ⚡ Same Story, Different Format
+              </button>
+              <button style={S.secondaryBtn} onClick={() => setStep(2)}>📰 Pick Different Story</button>
+              <button style={S.secondaryBtn} onClick={resetAll}>🔍 New Search</button>
+            </div>
+          </section>
+        )}
+      </main>
+
+      <footer style={S.footer}>CONTENT ENGINE V4 • Reform UK Lancashire • All Platforms</footer>
+    </div>
+  );
+}
+
+const S = {
+  container: { minHeight: "100vh", background: "#080c14", color: "#e0e0e0", fontFamily: "'SF Mono', 'JetBrains Mono', 'Fira Code', monospace", position: "relative", overflow: "hidden" },
+  bgGlow: { position: "fixed", top: "-30%", right: "-20%", width: "60vw", height: "60vw", borderRadius: "50%", background: "radial-gradient(circle, rgba(180,30,30,0.03) 0%, transparent 70%)", pointerEvents: "none" },
+  header: { position: "sticky", top: 0, zIndex: 100, background: "rgba(8,12,20,0.95)", backdropFilter: "blur(16px)", borderBottom: "1px solid rgba(180,30,30,0.15)", padding: "10px 16px" },
+  headerInner: { maxWidth: 820, margin: "0 auto", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 },
+  logoRow: { display: "flex", alignItems: "center", gap: 10 },
+  logoBadge: { fontSize: 20, width: 36, height: 36, display: "flex", alignItems: "center", justifyContent: "center", background: "linear-gradient(135deg, #cc2200, #881100)", borderRadius: 8 },
+  title: { fontSize: 15, fontWeight: 800, letterSpacing: 2.5, color: "#ff4444", margin: 0 },
+  subtitle: { fontSize: 9, color: "#4a5060", letterSpacing: 1.2, margin: 0, marginTop: 1 },
+  stepRow: { display: "flex", gap: 8, alignItems: "center" },
+  stepItem: { display: "flex", flexDirection: "column", alignItems: "center", gap: 2 },
+  stepDot: { width: 24, height: 24, borderRadius: "50%", border: "1px solid rgba(255,255,255,0.08)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 700, color: "#3a4050", transition: "all 0.2s" },
+  stepDotActive: { background: "linear-gradient(135deg, #cc2200, #991100)", borderColor: "#cc2200", color: "#fff" },
+  stepDotDone: { background: "rgba(0,160,160,0.15)", borderColor: "#00a0a0", color: "#00c0c0" },
+  stepLabel: { fontSize: 8, color: "#3a4050", letterSpacing: 0.5, textTransform: "uppercase" },
+  main: { maxWidth: 820, margin: "0 auto", padding: "16px 14px 100px", position: "relative", zIndex: 1 },
+  section: { marginBottom: 20, background: "rgba(255,255,255,0.012)", border: "1px solid rgba(255,255,255,0.035)", borderRadius: 12, padding: "18px 16px" },
+  sectionTitle: { fontSize: 13, fontWeight: 800, letterSpacing: 2, color: "#fff", marginBottom: 14, marginTop: 0 },
+  label: { fontSize: 10, fontWeight: 700, color: "#6a7a8a", letterSpacing: 1, marginBottom: 8, marginTop: 14, textTransform: "uppercase" },
+  hint: { fontSize: 11, color: "#5a6a7a", marginBottom: 12, marginTop: 0 },
+  catGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: 6, marginBottom: 12 },
+  catBtn: { background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)", color: "#6a7a8a", padding: "10px 12px", borderRadius: 8, fontSize: 12, cursor: "pointer", fontFamily: "inherit", transition: "all 0.15s", textAlign: "center" },
+  catBtnActive: { background: "rgba(200,30,30,0.08)", borderColor: "rgba(200,30,30,0.3)", color: "#ff5555" },
+  input: { width: "100%", background: "rgba(255,255,255,0.025)", border: "1px solid rgba(255,255,255,0.07)", color: "#e0e0e0", padding: "11px 14px", borderRadius: 8, fontSize: 12, fontFamily: "inherit", marginBottom: 10, outline: "none", boxSizing: "border-box" },
+  textarea: { width: "100%", background: "rgba(255,255,255,0.025)", border: "1px solid rgba(255,255,255,0.07)", color: "#e0e0e0", padding: "10px 14px", borderRadius: 8, fontSize: 12, fontFamily: "inherit", resize: "vertical", outline: "none", boxSizing: "border-box", lineHeight: 1.5 },
+  primaryBtn: { width: "100%", background: "linear-gradient(135deg, #00a0a0, #007070)", border: "none", color: "#fff", padding: "13px", borderRadius: 9, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", letterSpacing: 1.5 },
+  secondaryBtn: { background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)", color: "#7a8a9a", padding: "10px 16px", borderRadius: 8, fontSize: 11, cursor: "pointer", fontFamily: "inherit", fontWeight: 600 },
+  generateBtn: { width: "100%", background: "linear-gradient(135deg, #cc2200, #991100)", border: "none", color: "#fff", padding: "15px", borderRadius: 10, fontSize: 14, fontWeight: 800, cursor: "pointer", fontFamily: "inherit", letterSpacing: 2, marginTop: 12 },
+  storyList: { display: "flex", flexDirection: "column", gap: 8, marginBottom: 14 },
+  storyCard: { display: "flex", alignItems: "flex-start", gap: 12, background: "rgba(255,255,255,0.015)", border: "1px solid rgba(255,255,255,0.04)", borderRadius: 10, padding: "14px", cursor: "pointer", transition: "all 0.15s", textAlign: "left", fontFamily: "inherit", color: "inherit", width: "100%", boxSizing: "border-box" },
+  storyCardActive: { background: "rgba(200,30,30,0.06)", borderColor: "rgba(200,30,30,0.25)" },
+  storyNumber: { width: 28, height: 28, minWidth: 28, borderRadius: "50%", background: "rgba(255,255,255,0.04)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 800, color: "#5a6a7a", marginTop: 2 },
+  storyContent: { flex: 1 },
+  storyHeadline: { fontSize: 13, fontWeight: 700, color: "#d0d8e0", margin: "0 0 5px", lineHeight: 1.35 },
+  storySummary: { fontSize: 11, color: "#7a8a9a", margin: "0 0 5px", lineHeight: 1.5 },
+  storySource: { fontSize: 9, color: "#4a5a6a", fontWeight: 600, letterSpacing: 0.5, textTransform: "uppercase" },
+  storyArrow: { fontSize: 16, color: "#4a5a6a", marginTop: 4, minWidth: 20, textAlign: "center" },
+  selectedRecap: { background: "rgba(200,30,30,0.05)", border: "1px solid rgba(200,30,30,0.15)", borderRadius: 8, padding: "10px 14px", marginBottom: 4, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  recapLabel: { fontSize: 9, fontWeight: 700, color: "#ff5555", letterSpacing: 0.8, textTransform: "uppercase", whiteSpace: "nowrap" },
+  recapText: { fontSize: 12, color: "#c0c8d0", fontWeight: 600 },
+  typeGrid: { display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 },
+  typeCard: { background: "rgba(255,255,255,0.015)", border: "1px solid rgba(255,255,255,0.04)", borderRadius: 10, padding: "12px 8px", cursor: "pointer", fontFamily: "inherit", display: "flex", flexDirection: "column", alignItems: "center", gap: 3, transition: "all 0.15s", textAlign: "center", color: "inherit", position: "relative" },
+  typeCardActive: { background: "rgba(200,30,30,0.06)", borderColor: "rgba(200,30,30,0.25)" },
+  typeIcon: { fontSize: 22 },
+  typeLabel: { fontSize: 11, fontWeight: 700, color: "#c0c8d0" },
+  typeDesc: { fontSize: 8, color: "#5a6a7a", lineHeight: 1.3 },
+  slideBadge: { fontSize: 7, fontWeight: 800, color: REFORM_BLUE, background: "rgba(18,181,203,0.08)", border: "1px solid rgba(18,181,203,0.15)", padding: "2px 6px", borderRadius: 4, letterSpacing: 0.8 },
+  charCount: { fontSize: 11, fontWeight: 700, marginBottom: 8, letterSpacing: 0.5 },
+  outputCard: { background: "rgba(255,255,255,0.015)", border: "1px solid rgba(255,255,255,0.04)", borderRadius: 12, padding: 18, marginBottom: 14 },
+  outputHeader: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12, paddingBottom: 10, borderBottom: "1px solid rgba(255,255,255,0.03)", flexWrap: "wrap", gap: 4 },
+  outputType: { fontSize: 12, fontWeight: 700, color: "#ff5555" },
+  outputStory: { fontSize: 11, color: "#5a6a7a" },
+  outputTime: { fontSize: 10, color: "#3a4a5a" },
+  outputText: { fontSize: 12, lineHeight: 1.75, color: "#c0c8d0", marginBottom: 14, whiteSpace: "pre-wrap" },
+  outputActions: { display: "flex", gap: 6 },
+  copyBtn: { flex: 1, background: "rgba(0,160,160,0.06)", border: "1px solid rgba(0,160,160,0.15)", color: "#00c0c0", padding: "10px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", letterSpacing: 0.8, transition: "all 0.15s" },
+  copyBtnDone: { background: "rgba(40,180,40,0.1)", borderColor: "rgba(40,180,40,0.2)", color: "#4ade80" },
+  removeBtn: { background: "rgba(200,40,40,0.04)", border: "1px solid rgba(200,40,40,0.1)", color: "#ff5555", width: 38, borderRadius: 8, fontSize: 14, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center" },
+  bottomActions: { display: "flex", gap: 8, flexWrap: "wrap" },
+  errorBox: { background: "rgba(200,40,40,0.08)", border: "1px solid rgba(200,40,40,0.2)", color: "#ff6b6b", padding: "10px 14px", borderRadius: 8, fontSize: 12, marginBottom: 14 },
+  footer: { textAlign: "center", padding: "20px", borderTop: "1px solid rgba(255,255,255,0.02)", fontSize: 9, color: "#1a2a3a", letterSpacing: 2, position: "relative", zIndex: 1 },
+};
+
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(ContentEngine));
+</script>
+</body>
+</html>

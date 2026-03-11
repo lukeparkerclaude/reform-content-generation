@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Content Engine | Dashboard</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#080c14;color:#e0e0e0;font-family:'SF Mono','JetBrains Mono','Fira Code',monospace;min-height:100vh}
+.header{position:sticky;top:0;z-index:100;background:rgba(8,12,20,0.95);backdrop-filter:blur(16px);border-bottom:1px solid rgba(180,30,30,0.15);padding:12px 16px}
+.header-inner{max-width:900px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+.logo{display:flex;align-items:center;gap:10px}
+.logo-badge{font-size:20px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#cc2200,#881100);border-radius:8px}
+.logo h1{font-size:14px;letter-spacing:2.5px;color:#ff4444}
+.logo p{font-size:9px;color:#4a5060;letter-spacing:1.2px}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{padding:8px 14px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:rgba(255,255,255,0.02);color:#7a8a9a;font-family:inherit;font-size:11px;cursor:pointer;font-weight:600;transition:all 0.15s}
+.btn:hover{background:rgba(255,255,255,0.05)}
+.btn-primary{background:linear-gradient(135deg,#cc2200,#991100);border-color:transparent;color:#fff;font-weight:800;letter-spacing:1px}
+.btn-primary:hover{opacity:0.9}
+.btn-teal{background:rgba(18,181,203,0.08);border-color:rgba(18,181,203,0.2);color:#12b5cb}
+.date-input{padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:rgba(255,255,255,0.02);color:#e0e0e0;font-family:inherit;font-size:11px}
+.main{max-width:900px;margin:0 auto;padding:16px 14px 100px}
+.status-bar{display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.stat{background:rgba(255,255,255,0.012);border:1px solid rgba(255,255,255,0.035);border-radius:10px;padding:14px 18px;flex:1;min-width:120px}
+.stat-label{font-size:9px;color:#4a5a6a;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px}
+.stat-value{font-size:22px;font-weight:800;color:#fff}
+.stat-value.green{color:#4ade80}
+.stat-value.teal{color:#12b5cb}
+.stat-value.red{color:#ff5555}
+
+.story-card{background:rgba(255,255,255,0.012);border:1px solid rgba(255,255,255,0.035);border-radius:12px;padding:20px;margin-bottom:16px}
+.story-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,0.03);flex-wrap:wrap;gap:8px}
+.story-cat{font-size:9px;font-weight:800;color:#12b5cb;letter-spacing:1px;text-transform:uppercase;background:rgba(18,181,203,0.08);padding:3px 8px;border-radius:4px;border:1px solid rgba(18,181,203,0.15)}
+.story-headline{font-size:15px;font-weight:700;color:#d0d8e0;line-height:1.4;flex:1;min-width:200px}
+.story-status{display:flex;gap:6px}
+.badge{font-size:9px;font-weight:800;padding:4px 10px;border-radius:5px;letter-spacing:0.8px;text-transform:uppercase}
+.badge-pending{background:rgba(255,170,0,0.08);border:1px solid rgba(255,170,0,0.2);color:#ffaa00}
+.badge-posted{background:rgba(74,222,128,0.08);border:1px solid rgba(74,222,128,0.2);color:#4ade80}
+.badge-skipped{background:rgba(255,85,85,0.06);border:1px solid rgba(255,85,85,0.12);color:#ff5555}
+
+.platform-tabs{display:flex;gap:4px;margin-bottom:12px}
+.tab{padding:8px 16px;border-radius:8px 8px 0 0;border:1px solid rgba(255,255,255,0.04);border-bottom:none;background:rgba(255,255,255,0.01);color:#5a6a7a;font-family:inherit;font-size:11px;cursor:pointer;font-weight:700}
+.tab.active{background:rgba(255,255,255,0.03);color:#e0e0e0;border-color:rgba(255,255,255,0.06)}
+.platform-content{background:rgba(255,255,255,0.015);border:1px solid rgba(255,255,255,0.04);border-radius:0 8px 8px 8px;padding:16px}
+.post-text{font-size:12px;line-height:1.7;color:#c0c8d0;margin-bottom:12px;white-space:pre-wrap;max-height:300px;overflow-y:auto}
+.char-count{font-size:11px;font-weight:700;margin-bottom:8px;letter-spacing:0.5px}
+.char-ok{color:#4ade80}
+.char-over{color:#ff5555}
+.action-row{display:flex;gap:6px;flex-wrap:wrap}
+.copy-btn{flex:1;padding:10px;background:rgba(0,160,160,0.06);border:1px solid rgba(0,160,160,0.15);color:#00c0c0;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;letter-spacing:0.5px;transition:all 0.15s}
+.copy-btn.copied{background:rgba(74,222,128,0.1);border-color:rgba(74,222,128,0.2);color:#4ade80}
+.dl-btn{padding:10px 16px;background:rgba(18,181,203,0.06);border:1px solid rgba(18,181,203,0.15);color:#12b5cb;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;letter-spacing:0.5px}
+
+.empty{text-align:center;padding:60px 20px;color:#3a4a5a}
+.empty h2{color:#5a6a7a;font-size:16px;margin-bottom:8px}
+.empty p{font-size:12px;line-height:1.6}
+.loading{text-align:center;padding:60px;color:#5a6a7a;font-size:13px}
+
+.run-log{margin-top:20px}
+.run-row{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,0.02);font-size:11px}
+.run-row:last-child{border-bottom:none}
+.run-date{color:#7a8a9a}
+.run-stats{color:#5a6a7a}
+.run-ok{color:#4ade80}
+.run-err{color:#ff5555}
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="header-inner">
+    <div class="logo">
+      <div class="logo-badge">⚡</div>
+      <div>
+        <h1>CONTENT ENGINE</h1>
+        <p>Reform UK • Lancashire • Dashboard</p>
+      </div>
+    </div>
+    <div class="controls">
+      <input type="date" class="date-input" id="dateSelect" />
+      <button class="btn" onclick="loadToday()">Today</button>
+      <button class="btn btn-primary" onclick="triggerRun()">🔥 RUN NOW</button>
+    </div>
+  </div>
+</header>
+
+<main class="main">
+  <div class="status-bar" id="statusBar">
+    <div class="stat"><div class="stat-label">Date</div><div class="stat-value teal" id="statDate">-</div></div>
+    <div class="stat"><div class="stat-label">Stories</div><div class="stat-value" id="statStories">-</div></div>
+    <div class="stat"><div class="stat-label">Pending</div><div class="stat-value" id="statPending">-</div></div>
+    <div class="stat"><div class="stat-label">Posted</div><div class="stat-value green" id="statPosted">-</div></div>
+  </div>
+
+  <div id="contentArea">
+    <div class="loading">Loading...</div>
+  </div>
+
+  <div class="run-log" id="runLog"></div>
+</main>
+
+<script>
+const today = new Date().toISOString().split("T")[0];
+document.getElementById("dateSelect").value = today;
+document.getElementById("dateSelect").addEventListener("change", (e) => loadContent(e.target.value));
+
+// Data store for copy operations
+let contentData = [];
+
+function loadToday() {
+  document.getElementById("dateSelect").value = today;
+  loadContent(today);
+}
+
+async function loadContent(date) {
+  const area = document.getElementById("contentArea");
+  area.innerHTML = '<div class="loading">Loading...</div>';
+
+  try {
+    const res = await fetch(`/api/content?date=${date}`);
+    const data = await res.json();
+    contentData = data.content; // store for copy operations
+
+    document.getElementById("statDate").textContent = date;
+    document.getElementById("statStories").textContent = data.content.length;
+    document.getElementById("statPending").textContent = data.content.filter(c => c.status === "pending").length;
+    document.getElementById("statPosted").textContent = data.content.filter(c => c.status === "posted").length;
+
+    if (data.content.length === 0) {
+      area.innerHTML = `<div class="empty"><h2>No content for ${date}</h2><p>Hit "RUN NOW" to generate today's content,<br>or the engine will auto-run at 9am.</p></div>`;
+      return;
+    }
+
+    area.innerHTML = data.content.map((item, idx) => renderStoryCard(item, idx)).join("");
+  } catch (err) {
+    area.innerHTML = `<div class="empty"><h2>Error loading</h2><p>${err.message}</p></div>`;
+  }
+
+  loadRuns();
+}
+
+function renderStoryCard(item, idx) {
+  const statusClass = item.status === "posted" ? "badge-posted" : item.status === "skipped" ? "badge-skipped" : "badge-pending";
+  const twitterLen = (item.twitter_text || "").length;
+  const charClass = twitterLen <= 280 ? "char-ok" : "char-over";
+
+  return `
+    <div class="story-card" id="card-${item.id}">
+      <div class="story-header">
+        <div style="display:flex;flex-direction:column;gap:6px;flex:1;min-width:200px">
+          <span class="story-cat">${item.category}</span>
+          <div class="story-headline">${escHtml(item.headline)}</div>
+        </div>
+        <div class="story-status">
+          <span class="badge ${statusClass}">${item.status}</span>
+          ${item.status === "pending" ? `
+            <button class="btn" style="font-size:9px;padding:4px 10px;color:#4ade80;border-color:rgba(74,222,128,0.2)" onclick="setStatus(${item.id},'posted')">✓ Mark Posted</button>
+            <button class="btn" style="font-size:9px;padding:4px 10px;color:#ff5555;border-color:rgba(255,85,85,0.15)" onclick="setStatus(${item.id},'skipped')">✕ Skip</button>
+          ` : `
+            <button class="btn" style="font-size:9px;padding:4px 10px" onclick="setStatus(${item.id},'pending')">↩ Reset</button>
+          `}
+        </div>
+      </div>
+
+      <div class="platform-tabs">
+        <button class="tab active" onclick="showTab(${item.id},'fb',this)">📱 Facebook</button>
+        <button class="tab" onclick="showTab(${item.id},'tw',this)">𝕏 Twitter</button>
+        <button class="tab" onclick="showTab(${item.id},'ig',this)">📸 Instagram</button>
+      </div>
+
+      <div class="platform-content" id="platform-${item.id}">
+        <div id="tab-${item.id}-fb">
+          <div class="post-text">${escHtml(item.facebook_text || "No content")}</div>
+          <div class="action-row">
+            <button class="copy-btn" onclick="copyField(this,${idx},'facebook_text','📋 COPY FACEBOOK TEXT')">📋 COPY FACEBOOK TEXT</button>
+          </div>
+        </div>
+        <div id="tab-${item.id}-tw" style="display:none">
+          <div class="char-count ${charClass}">${twitterLen}/280 characters ${twitterLen <= 280 ? "✓" : "⚠️ OVER"}</div>
+          <div class="post-text">${escHtml(item.twitter_text || "No content")}</div>
+          <div class="action-row">
+            <button class="copy-btn" onclick="copyField(this,${idx},'twitter_text','📋 COPY TWEET')">📋 COPY TWEET</button>
+            ${item.slides_path ? `<button class="dl-btn" onclick="downloadSlides(${item.id},'twitter')">⬇️ X SLIDES (4)</button>` : ""}
+          </div>
+        </div>
+        <div id="tab-${item.id}-ig" style="display:none">
+          <div class="post-text">${escHtml(item.instagram_text || "No content")}</div>
+          <div class="action-row">
+            <button class="copy-btn" onclick="copyField(this,${idx},'instagram_text','📋 COPY CAPTION')">📋 COPY CAPTION</button>
+            ${item.slides_path ? `<button class="dl-btn" onclick="downloadSlides(${item.id},'instagram')">⬇️ IG SLIDES (8)</button>` : ""}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function escHtml(str) {
+  return (str || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\n/g,"<br>");
+}
+
+function showTab(id, tab, btn) {
+  ["fb","tw","ig"].forEach(t => {
+    document.getElementById(`tab-${id}-${t}`).style.display = t === tab ? "block" : "none";
+  });
+  btn.parentElement.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  btn.classList.add("active");
+}
+
+function copyField(btn, idx, field, label) {
+  const text = contentData[idx]?.[field] || "";
+  const cleaned = text.split("\n").map(l => l.trim()).join("\n").replace(/\n{2,}/g, "\n").trim();
+  navigator.clipboard.writeText(cleaned);
+  btn.textContent = "✓ COPIED!";
+  btn.classList.add("copied");
+  setTimeout(() => { btn.textContent = label; btn.classList.remove("copied"); }, 2000);
+}
+
+function downloadSlides(contentId, type) {
+  const date = document.getElementById("dateSelect").value;
+  window.location.href = `/api/slides/${contentId}/${type}?date=${date}`;
+}
+
+async function setStatus(id, status) {
+  await fetch("/api/status", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id, status }),
+  });
+  loadContent(document.getElementById("dateSelect").value);
+}
+
+async function triggerRun() {
+  if (!confirm("Run the content engine now? This will search for news and generate content.")) return;
+  const btn = document.querySelector(".btn-primary");
+  btn.textContent = "⏳ RUNNING...";
+  btn.disabled = true;
+  try {
+    await fetch("/api/run", { method: "POST" });
+    btn.textContent = "✓ STARTED";
+    setTimeout(() => {
+      btn.textContent = "🔥 RUN NOW";
+      btn.disabled = false;
+      // Reload after a delay to let engine finish
+      setTimeout(() => loadContent(today), 60000);
+    }, 3000);
+    alert("Engine started! It takes 3-5 minutes to search and generate. Refresh in a few minutes to see results.");
+  } catch {
+    btn.textContent = "🔥 RUN NOW";
+    btn.disabled = false;
+    alert("Failed to start engine.");
+  }
+}
+
+async function loadRuns() {
+  try {
+    const res = await fetch("/api/runs");
+    const data = await res.json();
+    if (data.runs.length === 0) return;
+    document.getElementById("runLog").innerHTML = `
+      <div class="story-card">
+        <h3 style="font-size:12px;color:#5a6a7a;margin-bottom:10px;letter-spacing:1px">📊 RECENT RUNS</h3>
+        ${data.runs.map(r => `
+          <div class="run-row">
+            <span class="run-date">${new Date(r.run_date).toLocaleString("en-GB")}</span>
+            <span class="run-stats">Found: ${r.stories_found} | Generated: ${r.stories_generated}</span>
+            <span class="${r.status === 'ok' ? 'run-ok' : 'run-err'}">${r.status}${r.error ? ': ' + r.error : ''}</span>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  } catch {}
+}
+
+// Initial load
+loadContent(today);
+</script>
+</body>
+</html>
